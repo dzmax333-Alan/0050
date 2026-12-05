@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>0050 賣出計算</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#667085;--bd:#dfe3e8;--ac:#1a6ef0;--ok:#067647;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111418;--card:#1b2026;--tx:#e8ebef;--mu:#98a2b3;--bd:#2d343c;--ac:#5b9bff;--ok:#4cd08a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 -apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 12px}h2{font-size:16px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:13px;color:var(--mu)}
+input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+.mu{color:var(--mu);font-size:13px}
+.sc{overflow-x:auto}
+table{width:100%;border-collapse:collapse}td,th{padding:8px 6px;text-align:left;border-bottom:1px solid var(--bd)}
+.big{font-size:20px;font-weight:700}
+.done{opacity:.5}
+.ok{color:var(--ok)}
+</style>
+</head>
+<body>
+<main>
+<h1>0050 賣出計算</h1>
+<p class="mu">你只要填持股，它告訴你漲到多少價格、賣幾張。買進自己決定。僅供個人參考，不是投資建議。</p>
+
+<div class="card">
+<h2>填寫</h2>
+<div class="grid">
+<div><label>原始張數（開始賣之前）</label><input id="lots" type="number" step="1" value="10"></div>
+<div><label>總成本（元）</label><input id="cost" type="number" step="1" value="919866"></div>
+<div><label>已經賣了幾批</label><select id="steps"><option value="0">0（還沒賣）</option><option value="1">1（賣過第 1 批）</option><option value="2">2（賣過第 1、2 批）</option></select></div>
+<div><label>第 2 批賣出後出現的最高價（選填）</label><input id="peak" type="number" step="0.01"></div>
+</div>
+</div>
+
+<div class="card">
+<h2>賣出計畫</h2>
+<p id="avg" class="mu"></p>
+<div class="sc"><table id="tb"></table></div>
+<p id="third" class="mu"></p>
+<p class="mu" id="note"></p>
+</div>
+</main>
+
+<script>
+const FEE=0.001425,TAX=0.001,TP1=0.08,TP2=0.15,TRAIL=0.07,KEY='sell0050v2';
+const $=id=>document.getElementById(id);
+const fmt=n=>Number(n).toLocaleString('zh-TW',{maximumFractionDigits:0});
+const ids=['lots','cost','steps','peak'];
+function save(){try{const o={};ids.forEach(i=>o[i]=$(i).value);localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+function load(){try{const o=JSON.parse(localStorage.getItem(KEY));if(o)ids.forEach(i=>{if(o[i]!==undefined)$(i).value=o[i]})}catch(e){}}
+
+function calc(){
+  save();
+  const L=Math.floor(parseFloat($('lots').value)),total=parseFloat($('cost').value),steps=parseInt($('steps').value,10),peak=parseFloat($('peak').value);
+  const tb=$('tb');tb.innerHTML='';
+  if(!(L>0)||!(total>0)){$('avg').textContent='請填入張數與總成本。';return}
+  const avg=total/(L*1000),t1=avg*(1+TP1),t2=avg*(1+TP2);
+  const q1=Math.floor(L/3),q2=Math.floor(L/3),q3=L-q1-q2;
+  $('avg').textContent='平均成本每股 '+avg.toFixed(2)+' 元（'+L+' 張）';
+  const net=(q,p)=>q*1000*p*(1-FEE-TAX);
+  const head=document.createElement('tr');
+  ['','漲到多少','賣幾張','約收進（元）'].forEach(x=>{const th=document.createElement('th');th.textContent=x;head.appendChild(th)});tb.appendChild(head);
+  const rows=[
+    ['第 1 批',t1.toFixed(2)+'（+8%）',q1,net(q1,t1),steps>=1],
+    ['第 2 批',t2.toFixed(2)+'（+15%）',q2,net(q2,t2),steps>=2],
+    ['第 3 批',Number.isFinite(peak)?(peak*(1-TRAIL)).toFixed(2)+'（自高點回落 7%）':'看下面說明',q3,Number.isFinite(peak)?net(q3,peak*(1-TRAIL)):null,false]
+  ];
+  rows.forEach(r=>{
+    const tr=document.createElement('tr');if(r[4])tr.className='done';
+    const c=[r[0]+(r[4]?'（已賣）':''),r[1],r[2]>0?r[2]+' 張':'—',r[3]&&!r[4]&&r[2]>0?fmt(r[3]):'—'];
+    c.forEach((x,i)=>{const td=document.createElement('td');td.textContent=x;if(i===1||i===2)td.className='big';tr.appendChild(td)});
+    tb.appendChild(tr);
+  });
+  $('third').textContent='第 3 批：第 2 批賣出後，記下之後的最高價。從最高價往下掉 7%，或收盤跌破 20 日均線，就把剩下的 '+q3+' 張全賣。漲不回頭就繼續抱著。';
+  $('note').textContent=(L<3?'注意：少於 3 張無法分三批，建議把全部放在第 3 批的規則處理。 ':'')+'預估收進已扣手續費 0.1425% 與證交稅 0.1%。若你之後又買進，請更新張數與總成本。';
+}
+ids.forEach(i=>$(i).addEventListener('input',calc));
+load();calc();
+</script>
+</body>
+</html>
